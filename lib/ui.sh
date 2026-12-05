@@ -183,6 +183,15 @@ ui_apply_gum_theme() {
     export GUM_CHOOSE_UNSELECTED_PREFIX="  "
     export GUM_CHOOSE_HEIGHT="14"
 
+    export GUM_FILTER_INDICATOR="> "
+    export GUM_FILTER_INDICATOR_FOREGROUND="#FFFFFF"
+    export GUM_FILTER_MATCH_FOREGROUND="#FFFFFF"
+    export GUM_FILTER_HEADER_FOREGROUND="#808080"
+    export GUM_FILTER_PROMPT_FOREGROUND="#808080"
+    export GUM_FILTER_PLACEHOLDER_FOREGROUND="#808080"
+    export GUM_FILTER_TEXT_FOREGROUND="#E6E6E6"
+    export GUM_FILTER_CURSOR_TEXT_FOREGROUND="#FFFFFF"
+
     export GUM_CONFIRM_PROMPT_FOREGROUND="#E6E6E6"
     export GUM_CONFIRM_SELECTED_FOREGROUND="#000000"
     export GUM_CONFIRM_SELECTED_BACKGROUND="#FFFFFF"
@@ -266,9 +275,9 @@ ui_badges() {
     profile="${PROFILE:-—}"
     backend="${UI_BACKEND:-}"
 
-    printf '%s  %s%s%s  %s · %s · %s · %s · %s%s\n' \
+    printf '%s  %s%s%s  %s · %s · %s · %s · %s%s%s\n' \
         "$C_TEXT" "$C_SIGNAL" "$user" "$NC" \
-        "$distro" "$pkg" "$init" "$profile" "$backend" "$NC"
+        "$distro" "$pkg" "$init" "$profile" "$backend" "${KB_LABEL:+ · ${KB_LABEL}}" "$NC"
 }
 
 ui_step_rail() {
@@ -319,6 +328,22 @@ ui_choose() {
             select choice in "$@"; do
                 [ -n "$choice" ] && { echo "$choice"; return 0; }
             done
+            ;;
+    esac
+}
+
+# ui_choose for long lists: same order, first entry highlighted, type to narrow
+ui_choose_filter() {
+    local header="$1"; shift
+    case "$UI_BACKEND" in
+        gum)
+            printf '%s\n' "$@" | gum filter --header "$header" --placeholder "type to filter..." --height 16
+            ;;
+        fzf)
+            printf '%s\n' "$@" | fzf --header "$header" --prompt "> " --tiebreak=index
+            ;;
+        *)
+            ui_choose "$header" "$@"
             ;;
     esac
 }

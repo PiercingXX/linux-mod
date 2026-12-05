@@ -13,6 +13,7 @@
 #         ./linux-mod.sh --mini          run the mini install non-interactively
 #         ./linux-mod.sh --wm list       after --full/--mini, install these WMs
 #         ./linux-mod.sh --spacemouse    after --full/--mini, add SpaceMouse support
+#         ./linux-mod.sh --keyboard name with --full/--mini, set the keyboard layout
 #         ./linux-mod.sh --dry-run       print actions instead of executing
 #         ./linux-mod.sh --reset-state   forget completed steps and start fresh
 #         ./linux-mod.sh --no-color      plain output (NO_COLOR env also works)
@@ -20,6 +21,8 @@
 #
 # --wm accepts a comma list: hyprland,gnome,herbst,sway,i3,bspwm,awesome,
 # qtile,dwm,busybox
+# --keyboard: colemak, piercing-num, norman, dvorak, qwerty, or layout[:variant]
+# (e.g. de, us:colemak_dh). Interactive runs ask for the layout first.
 
 LINUX_MOD_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export LINUX_MOD_ROOT
@@ -31,6 +34,7 @@ UNATTENDED=0
 ACTION=""
 WM_FLAGS=""
 SPACEMOUSE=0
+KB_FLAG=""
 for arg in "$@"; do
     case "$arg" in
         --full)        ACTION="full"; UNATTENDED=1 ;;
@@ -39,15 +43,18 @@ for arg in "$@"; do
         --reset-state) ACTION="${ACTION:-reset-state}" ;;
         --no-color)    NO_COLOR=1 ;;
         --spacemouse)  SPACEMOUSE=1 ;;
-        --wm)          ;; # value is the next arg; handled below
+        --wm|--keyboard) ;; # value is the next arg; handled below
         --wm=*)        WM_FLAGS="${arg#--wm=}" ;;
+        --keyboard=*)  KB_FLAG="${arg#--keyboard=}" ;;
         update)        ACTION="update" ;;
         -h|--help)
-            sed -n '3,23p' "$0" | sed 's/^# \{0,1\}//'
+            sed -n '3,26p' "$0" | sed 's/^# \{0,1\}//'
             exit 0 ;;
         *)
             if [ "${prev:-}" = "--wm" ]; then
                 WM_FLAGS="$arg"
+            elif [ "${prev:-}" = "--keyboard" ]; then
+                KB_FLAG="$arg"
             else
                 echo "Unknown option: $arg (try --help)"; exit 1
             fi ;;
@@ -123,6 +130,17 @@ for module in "$LINUX_MOD_ROOT"/modules/*.sh; do
     # shellcheck disable=SC1090
     . "$module"
 done
+
+# ---------------------------------------------------------------------------
+# Keyboard layout comes first, so everything after it types in the pick.
+# Unattended runs only change it when --keyboard says to.
+# ---------------------------------------------------------------------------
+if [ "$UNATTENDED" -eq 1 ]; then
+    [ -n "$KB_FLAG" ] && keyboard_from_flag "$KB_FLAG" && keyboard_apply
+elif keyboard_prompt; then
+    keyboard_apply
+    pause_for_key
+fi
 
 # ---------------------------------------------------------------------------
 # --wm hyprland,gnome -> dispatch names used by wm.sh

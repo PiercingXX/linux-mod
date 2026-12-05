@@ -23,6 +23,8 @@ modules/
 ├── apps.sh                   unified apps: flatpak core, yazi+plugins, neovim,
 │                             opencode, tailscale/synology, docker...
 ├── dots.sh                   piercing-dots rice + .bashrc + first-login polish
+├── keyboard.sh               layout picker (asked first), TTY/X11 default, keyd
+│                             for Piercing Num, rewrites the WM configs' layout
 ├── wm.sh                     Hyprland, Sway, i3, bspwm, Awesome, Qtile, DWM,
 │                             herbstluftwm, GNOME, BusyBox — per-distro branches
 ├── drivers.sh                Nvidia+CUDA, Surface kernel, KooTigers touchscreen,
@@ -61,6 +63,7 @@ cd linux-mod
 ./linux-mod.sh --mini          # unattended mini install
 ./linux-mod.sh --full --wm hyprland,gnome
 ./linux-mod.sh --full --spacemouse   # also set up a 3Dconnexion SpaceMouse
+./linux-mod.sh --full --keyboard piercing-num   # set the layout (see below)
 ./linux-mod.sh --dry-run       # print what would happen, change nothing
 ./linux-mod.sh --reset-state   # forget completed steps, redo everything
 ./linux-mod.sh --no-color      # plain output (NO_COLOR env works too)
@@ -78,6 +81,24 @@ automatically. Nvidia setup leaves an already-installed kernel module alone
 (e.g. CachyOS's own) and only adds the matching 32-bit userspace.
 Everything is logged to `/tmp/linux-mod.log`, and every run ends with a
 summary table of any warnings.
+
+**Keyboard layout:** the very first prompt (after the sudo password)
+picks the layout, before the menu. Order: **Colemak** (default, Enter keeps
+it), **Piercing Num**, **Norman**, **Dvorak**, **QWERTY**, then every other
+layout and variant the system's xkb registry knows, alphabetically (type to
+filter). Esc leaves the keyboard alone. The pick is applied immediately: TTY
+keymap + X11 default (localectl, `/etc/default/keyboard`, `rc.conf`,
+`conf.d/keymaps` or `vconsole.conf`), the running session when it can tell
+which one it is, and the layout lines in the piercing-dots WM configs
+(Hyprland, Sway, i3, bspwm, herbstluftwm, Awesome, Qtile, DWM) every time the
+dots are applied. piercing-dots' own Colemak step is skipped. Piercing Num
+comes from [piercing-keyboard-layout](https://github.com/PiercingXX/piercing-keyboard-layout):
+it is installed to `~/.config/xkb` and applied system-wide with keyd, so the
+TTY and login screen get it too and the sessions stay on plain `us`. Where keyd
+isn't packaged, the xkb layout is used in each desktop instead and the TTY
+stays QWERTY. Layouts with no console keymap (Norman) also leave the TTY on
+`us`. Unattended runs change the layout only with `--keyboard colemak |
+piercing-num | norman | dvorak | qwerty | layout[:variant]`.
 
 **Resumable installs:** each stage (base / dots / apps) writes a marker to
 `~/.local/state/linux-mod/` on success. If an install dies halfway, rerun it —
@@ -126,6 +147,7 @@ simply don't appear.
 - [x] CI: shellcheck + per-distro container dry-runs (`.github/workflows/ci.yml`)
 - [x] Designed TUI (PiercingXX ink/signal): gum → fzf → whiptail → select, pinned gum bootstrap, no auto-reboot, `--wm`
 - [x] Self-update: `linux-mod.sh update`
+- [x] Keyboard layout picker first thing (Colemak default, Piercing Num via keyd), `--keyboard`
 - [ ] Move package lists out to `packages/*` data files (skipped for now — the
       `case "$DISTRO"` blocks *are* the data, and one more indirection layer
       isn't worth it at this size)

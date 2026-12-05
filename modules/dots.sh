@@ -86,6 +86,8 @@ apply_dots() {
     # GNOME polish runs below (now or on first login), so install.sh skips it
     (cd "$PIERCING_DOTS_DIR" && chmod u+x install.sh && PIERCINGXX_SKIP_GNOME=1 ./install.sh) \
         || { warn "piercing-dots install.sh reported errors."; rc=1; }
+    # Its WM configs ship Colemak; put the layout picked at startup back
+    keyboard_patch_dots
 
     # Bluetooth back on (whatever the init system calls it)
     svc_enable bluetooth bluetoothd || true
