@@ -265,8 +265,8 @@ drivers_nuvision() {
     # Packages
     case "$DISTRO" in
         arch|artix)
+            # Wifi is the in-kernel brcmfmac (SDIO); broadcom-wl is for PCIe cards
             pi linux-firmware bluez bluez-utils sof-firmware alsa-utils iw
-            aur broadcom-wl-dkms || true
             ;;
         debian)
             pi firmware-brcm80211 bluez bluez-tools iw alsa-utils
@@ -292,9 +292,7 @@ drivers_nuvision() {
     iface="${iface:-wlan0}"
     sudo ip link set "$iface" up 2>/dev/null || true
 
-    # Bluetooth
-    sudo modprobe -r btusb 2>/dev/null || true
-    sudo modprobe btusb 2>/dev/null || true
+    # Bluetooth (on-board UART via hci_uart, not USB)
     svc_enable bluetooth bluetoothd || true
 
     # Wifi restart-at-boot
