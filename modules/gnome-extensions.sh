@@ -23,7 +23,7 @@ gnome_extensions_install() {
             pi gnome-shell-extensions gnome-shell-extension-appindicator libappindicator-gtk3
             aur libayatana-appindicator gnome-shell-extension-blur-my-shell-git \
                 gnome-shell-extension-just-perfection-desktop gnome-shell-extension-gsconnect
-            aur gnome-shell-extension-pop-shell || aur gnome-shell-extension-pop-shell-git || _build_pop_shell
+            aur gnome-shell-extension-pop-shell-git || _build_pop_shell
             aur nautilus-open-any-terminal
             ;;
         debian)

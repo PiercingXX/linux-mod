@@ -39,7 +39,7 @@ _wm_audio_stack() {
                  easyeffects brightnessctl ;;
         *)    pi pipewire pipewire-pulse wireplumber pavucontrol pamixer playerctl \
                  easyeffects brightnessctl
-              pi light || true ;;
+              case "$DISTRO" in arch|artix) aur light || true ;; *) pi light || true ;; esac ;;
     esac
     _configure_pipewire_session
 }
@@ -55,7 +55,7 @@ _wm_auth_agent() {
 
 _wm_file_manager() {
     case "$DISTRO" in
-        arch)       pi nautilus; aur nautilus-renamer nautilus-open-any-terminal code-nautilus-git ;;
+        arch)       pi nautilus; aur nautilus-open-any-terminal code-nautilus-git ;;
         artix)      pi thunar thunar-archive-plugin thunar-volman tumbler ;;
         void)       pi Thunar thunar-volman ;;
         *)          pi nautilus ;;
@@ -76,7 +76,8 @@ _wm_network_stack() {
 
 # Wayland launcher/bar set shared by hyprland & sway
 _wm_wayland_utils() {
-    pi waybar fuzzel wlogout wl-clipboard cliphist libnotify
+    pi waybar fuzzel wl-clipboard cliphist libnotify
+    case "$DISTRO" in arch|artix) aur wlogout ;; *) pi wlogout ;; esac
     case "$DISTRO" in
         debian) pi grim slurp libnotify-bin jq golang-go
                 _wm_compat_shims ;;
@@ -521,14 +522,14 @@ wm_bspwm() {
     case "$DISTRO" in
         arch)
             pi fuzzel fcitx
-            aur dragon-drag-and-drop
-            pi xdo || true; aur bspwm-swallow-git || true
+            aur dragon-drop
+            pi xdo || true
             [ "$PROFILE" = "full" ] && pi libinput-gestures
             ;;
         artix)
             pi rofi dmenu fcitx
-            aur dragon-drag-and-drop
-            pi xdo || true; aur bspwm-swallow-git || true
+            aur dragon-drop
+            pi xdo || true
             ;;
         debian)
             pi rofi xclip fcitx5 fcitx5-frontend-gtk3 fcitx5-module-xorg jq libnotify-bin

@@ -118,8 +118,10 @@ _base_core_cli() {
     say "Installing core CLI tools & build deps..."
     # Shared everywhere; identical names across repos
     pi trash-cli fastfetch tree zoxide bash-completion starship eza bat fzf \
-       chafa w3m tmux sshpass rsync htop multitail git make cmake wget curl \
+       chafa w3m tmux sshpass rsync htop git make cmake wget curl \
        zip unzip gzip tar fontconfig jq
+    # Arch dropped multitail to the AUR
+    case "$DISTRO" in arch|artix) ;; *) pi multitail ;; esac
 
     case "$DISTRO" in
         arch|artix)
@@ -129,7 +131,9 @@ _base_core_cli() {
                bc brightnessctl glm cpio lnav pacman-contrib arch-audit
             [ "$DISTRO" = "arch" ] && pi webkit2gtk-4.1
             ensure_paru
-            aur nvtop-git jump-bin
+            pi nvtop
+            # jump-bin's release binary no longer matches its checksum; build from source
+            aur multitail jump
             aur wmctrl xdotool libinput-gestures dconf
             ;;
         debian)
