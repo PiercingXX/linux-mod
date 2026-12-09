@@ -73,7 +73,7 @@ _apps_common_native() {
             pi kitty python vlc
             _apps_ulauncher_v6_aur || aur ulauncher || _apps_ulauncher_aur_webkit_fix
             aur proton-vpn-gtk-app ventoy-bin
-            [ "$DISTRO" = "arch" ] && { pi github-cli; aur nautilus-open-any-terminal nautilus-renamer; }
+            [ "$DISTRO" = "arch" ] && { pi github-cli; aur nautilus-open-any-terminal; }
             [ "$DISTRO" = "artix" ] && pi rofi
             aur vial-appimage && sudo usermod -aG uucp "$USER"
             ;;
