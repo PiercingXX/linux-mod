@@ -1,17 +1,6 @@
-# NuVision 8" Tablet Drivers & Scripts
+# NuVision 8" Tablet Drivers & Fixes
 
-WiFi, Bluetooth, audio and accelerometer fixes for the NuVision 8" tablet
-(OEM board: TMAX TM800W610L, Atom x5-Z8300 Cherry Trail).
-
----
-
-## 📦 What This Does
-
-- Broadcom BCM43430 SDIO WiFi/Bluetooth firmware, including the board NVRAM
-  `brcmfmac43430a0-sdio.TMAX-TM800W610L.txt` (US country code + BT coexistence)
-- Intel SST audio firmware
-- Accelerometer mount matrix (KIOX000A) so auto-rotate is the right way up
-- A boot service that reloads `brcmfmac` and brings WiFi up
+For the NuVision 8" tablet (OEM board: TMAX TM800W610L, Atom x5-Z8300 Cherry Trail).
 
 ---
 
@@ -20,25 +9,29 @@ WiFi, Bluetooth, audio and accelerometer fixes for the NuVision 8" tablet
 Run linux-mod and pick **Drivers & Hardware → NuVision 8in Tablet Fixes**
 (`drivers_nuvision` in `modules/drivers.sh`), then reboot.
 
-Or copy the files manually:
+---
 
-```bash
-sudo cp wifi-bluetooth-drivers/* /lib/firmware/brcm/
-sudo cp audio-drivers/* /lib/firmware/intel/
-sudo install -m 755 wifi-startup.sh /usr/local/bin/wifi-startup.sh
-sudo cp wifi-startup.service /etc/systemd/system/
-sudo systemctl enable wifi-startup.service
-```
+## 📦 What It Does
+
+| Problem | Fix |
+|---|---|
+| WiFi needs board NVRAM | `brcmfmac43430a0-sdio.TMAX-TM800W610L.txt` (US country code + BT coexistence), also installed as the generic `brcmfmac43430a0-sdio.txt` |
+| Random WiFi drops | `options brcmfmac roamoff=1`: the 2017 43430a0 firmware's roaming crashes `brcmf_bss_roaming_done` |
+| WiFi latency spikes | NetworkManager `wifi.powersave = 2` |
+| Bluetooth stutter | `btc_mode=1` coexistence params in the NVRAM |
+| Suspend kills WiFi / crashes kernel | sleep targets masked, GDM/GNOME idle-suspend off, plus a `system-sleep` hook that reloads `brcmfmac` if it's ever re-enabled |
+| No brightness control | `pwm-lpss pwm-lpss-platform` in the initramfs so the DSI backlight probes before i915 |
+| Upside-down auto-rotate | hwdb mount matrix for the `KIOX000A` accelerometer |
+| Missing regulatory db | `wireless-regdb` |
 
 ---
 
-## 📝 Notes & Troubleshooting
+## 📝 Notes
 
-- The kernel loads `brcm/brcmfmac43430a0-sdio.TMAX-TM800W610L.txt` first (matched
-  from DMI), then falls back to `brcmfmac43430a0-sdio.txt`. Both hold the same NVRAM.
 - WiFi uses the in-kernel `brcmfmac` driver. Don't install `broadcom-wl`; it's for
   PCIe Broadcom cards.
 - Check what firmware loaded: `journalctl -k -b | grep brcmfmac`
+- Check backlight: `/sys/class/backlight/intel_backlight` should exist.
 
 ---
 

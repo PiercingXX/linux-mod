@@ -256,54 +256,108 @@ drivers_kootigers() {
 }
 
 # ---------------------------------------------------------------------------
-# NuVision 8in tablet - Broadcom wifi/BT + SOF audio firmware + accelerometer
+# NuVision 8in tablet (OEM board TMAX TM800W610L, Atom x5-Z8300 Cherry Trail)
+# BCM43430a0 SDIO wifi/BT, SST audio, KIOX000A accelerometer, DSI backlight.
+# Suspend is broken on this board (wifi never resumes, s2idle can crash the
+# kernel), so it's disabled outright.
 # ---------------------------------------------------------------------------
 drivers_nuvision() {
     say "Applying NuVision 8in tablet fixes..."
     local nv="$RES_DIR/nuvision"
 
-    # Packages
+    # Packages. Wifi is the in-kernel brcmfmac (SDIO); broadcom-wl is for PCIe.
     case "$DISTRO" in
         arch|artix)
-            # Wifi is the in-kernel brcmfmac (SDIO); broadcom-wl is for PCIe cards
-            pi linux-firmware bluez bluez-utils sof-firmware alsa-utils iw
+            pi linux-firmware bluez bluez-utils sof-firmware alsa-utils iw wireless-regdb iio-sensor-proxy
             ;;
         debian)
-            pi firmware-brcm80211 bluez bluez-tools iw alsa-utils
+            pi firmware-brcm80211 bluez bluez-tools iw alsa-utils wireless-regdb iio-sensor-proxy
             pi firmware-linux-free || true
             pi firmware-linux-nonfree || true
             pi firmware-sof-signed || true
             ;;
         *)
-            pi linux-firmware bluez alsa-utils iw sof-firmware || true
+            pi linux-firmware bluez alsa-utils iw sof-firmware wireless-regdb iio-sensor-proxy || true
             ;;
     esac
 
-    # Firmware blobs
+    # Firmware: board NVRAM (US ccode + BT coexistence) lands under both names
+    # brcmfmac probes for, since it ships as both files in wifi-bluetooth-drivers.
     sudo install -d /lib/firmware/brcm /lib/firmware/intel
     sudo cp -f "$nv"/wifi-bluetooth-drivers/* /lib/firmware/brcm/
     [ -d "$nv/audio-drivers" ] && sudo cp -f "$nv"/audio-drivers/* /lib/firmware/intel/
 
-    # Reload wifi + detect interface
-    sudo modprobe -r brcmfmac 2>/dev/null || true
+    # Wifi stability: the 2017 43430a0 firmware's in-firmware roaming crashes
+    # brcmfmac (brcmf_bss_roaming_done) and drops the link; powersave on this
+    # SDIO chip causes latency spikes and drops.
+    sudo tee /etc/modprobe.d/brcmfmac.conf >/dev/null <<'EOF'
+# 43430a0 firmware roam events crash brcmf_bss_roaming_done and drop the
+# connection. Let wpa_supplicant/iwd handle roaming instead.
+options brcmfmac roamoff=1
+EOF
+    sudo install -d /etc/NetworkManager/conf.d
+    sudo tee /etc/NetworkManager/conf.d/wifi-powersave-off.conf >/dev/null <<'EOF'
+[connection]
+wifi.powersave = 2
+EOF
+
+    # Reload wifi so the NVRAM and module options take effect now
+    sudo modprobe -r brcmfmac_wcc brcmfmac 2>/dev/null || true
     sudo modprobe brcmfmac 2>/dev/null || true
-    local iface
-    iface=$(iw dev 2>/dev/null | awk '$1=="Interface"{print $2; exit}')
-    iface="${iface:-wlan0}"
-    sudo ip link set "$iface" up 2>/dev/null || true
 
     # Bluetooth (on-board UART via hci_uart, not USB)
     svc_enable bluetooth bluetoothd || true
 
-    # Wifi restart-at-boot
-    sudo install -m 755 "$nv/wifi-startup.sh" /usr/local/bin/wifi-startup.sh
+    # Suspend: wifi never re-probes on resume (err -110) and s2idle can crash
+    # the kernel. Mask sleep everywhere; keep a driver-reload hook in case it's
+    # ever unmasked.
     if [ "$INIT" = "systemd" ]; then
-        sudo cp "$nv/wifi-startup.service" /etc/systemd/system/
-        sudo systemctl daemon-reload
-        sudo systemctl enable --now wifi-startup.service 2>/dev/null || true
+        sudo systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target
+        sudo install -d /usr/lib/systemd/system-sleep
+        sudo tee /usr/lib/systemd/system-sleep/brcmfmac-reload.sh >/dev/null <<'EOF'
+#!/bin/bash
+# BCM43430a0 SDIO wifi fails to resume from s2idle (err -110); unload before
+# sleep and re-probe on wake.
+case "$1" in
+    pre)  modprobe -r brcmfmac_wcc brcmfmac 2>/dev/null || true ;;
+    post) modprobe brcmfmac || true ;;
+esac
+EOF
+        sudo chmod 755 /usr/lib/systemd/system-sleep/brcmfmac-reload.sh
+    fi
+    if command -v gdm >/dev/null 2>&1 || [ -d /etc/dconf/db/gdm.d ]; then
+        sudo install -d /etc/dconf/db/gdm.d
+        sudo tee /etc/dconf/db/gdm.d/05-no-suspend >/dev/null <<'EOF'
+[org/gnome/settings-daemon/plugins/power]
+sleep-inactive-ac-type='nothing'
+sleep-inactive-battery-type='nothing'
+power-button-action='nothing'
+EOF
+        sudo dconf update 2>/dev/null || true
+    fi
+    if command -v gnome-shell >/dev/null 2>&1; then
+        gsettings set org.gnome.settings-daemon.plugins.power power-button-action nothing 2>/dev/null || true
+        gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-ac-type nothing 2>/dev/null || true
+        gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-battery-type nothing 2>/dev/null || true
+        gsettings set org.gnome.settings-daemon.peripherals.touchscreen orientation-lock false 2>/dev/null || true
+    fi
+
+    # Backlight: i915 loads from the initramfs but the SoC PWM driver doesn't,
+    # so the DSI backlight probe fails and brightness falls back to broken
+    # acpi_video devices. Put pwm-lpss in the initramfs ahead of i915.
+    if [ -f /etc/mkinitcpio.conf ]; then
+        grep -qE '^MODULES=.*pwm-lpss-platform' /etc/mkinitcpio.conf \
+            || sudo sed -i -E 's/^MODULES=\(/MODULES=(pwm-lpss pwm-lpss-platform /' /etc/mkinitcpio.conf
+        sudo mkinitcpio -P
+    elif command -v dracut >/dev/null 2>&1; then
+        echo 'add_drivers+=" pwm-lpss pwm-lpss-platform "' | sudo tee /etc/dracut.conf.d/nuvision-backlight.conf >/dev/null
+        sudo dracut -f --regenerate-all
+    elif [ -f /etc/initramfs-tools/modules ]; then
+        grep -q '^pwm-lpss-platform' /etc/initramfs-tools/modules \
+            || printf 'pwm-lpss\npwm-lpss-platform\n' | sudo tee -a /etc/initramfs-tools/modules >/dev/null
+        sudo update-initramfs -u -k all
     else
-        mkdir -p "$HOME/.config/autostart"
-        cp "$nv/wifi-startup.desktop" "$HOME/.config/autostart/"
+        warn "No mkinitcpio/dracut/initramfs-tools; add pwm-lpss + pwm-lpss-platform to the initramfs by hand."
     fi
 
     # SOF audio module reload
