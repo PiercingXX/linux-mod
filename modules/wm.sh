@@ -18,16 +18,20 @@ _wm_build_deps() {
     esac
 }
 
+# xdotool, jq, python and libXi: the window keys and the Super tap of piercing-dots
 _wm_x11_stack() {
     case "$DISTRO" in
         arch|artix) pi xorg-server xorg-xrandr xorg-xinput xorg-xsetroot xorg-xrdb \
-                       xorg-setxkbmap xorg-xev numlockx feh ;;
-        debian)     pi x11-xserver-utils x11-utils xinput x11-xkb-utils numlockx feh xterm xclip ;;
-        void)       pi xorg-server xrandr xinput xsetroot xrdb setxkbmap xev numlockx feh ;;
+                       xorg-setxkbmap xorg-xev numlockx feh \
+                       xdotool jq python libxi ;;
+        debian)     pi x11-xserver-utils x11-utils xinput x11-xkb-utils numlockx feh xterm xclip \
+                       xdotool jq python3 libxi6 ;;
+        void)       pi xorg-server xrandr xinput xsetroot xrdb setxkbmap xev numlockx feh \
+                       xdotool jq python3 libXi ;;
         # Alpine's xorg-server has no input/GL drivers or xinit by default
         alpine)     pi xorg-server xf86-input-libinput mesa-dri-gallium xinit xrandr xinput \
-                       xsetroot xrdb setxkbmap feh xterm ;;
-        *)          pi xrandr xinput numlockx feh ;;
+                       xsetroot xrdb setxkbmap feh xterm xdotool jq python3 libxi ;;
+        *)          pi xrandr xinput numlockx feh xdotool jq python3 ;;
     esac
 }
 
@@ -560,7 +564,7 @@ wm_awesome() {
     say "Installing Awesome..."
     _wm_build_deps
     _wm_x11_stack
-    pi awesome picom dunst rofi feh nitrogen lxappearance xclip xdotool arandr neovim
+    pi awesome sxhkd picom dunst rofi feh nitrogen lxappearance xclip arandr neovim
     case "$DISTRO" in
         arch)   pi libnotify xterm
                 pi ttf-jetbrains-mono-nerd
@@ -591,7 +595,7 @@ wm_qtile() {
         arch|artix)
             pi qtile python-psutil picom dmenu fuzzel wl-clipboard cliphist acpi upower
             aur nwg-drawer hyprshot betterlockscreen hyprlock
-            [ "$PROFILE" = "full" ] && pi xcape libinput-gestures
+            [ "$PROFILE" = "full" ] && pi libinput-gestures
             ;;
         void)
             pi qtile python3-psutil picom dmenu fuzzel grim slurp wl-clipboard cliphist \
@@ -644,12 +648,36 @@ _wm_suckless_deps() {
     esac
 }
 
+# dwm has its keys and layout compiled in, so it is always built here with the
+# config.h from piercing-dots. That file is written for this dwm commit (6.8).
+DWM_COMMIT="ab7a3371496c1ac2c1b7c8d40851abb921bf9b98"
+_wm_build_dwm() {
+    if [ "$DRY_RUN" -eq 1 ]; then dry "build dwm with the piercing-dots config.h"; return 0; fi
+    local tmp conf
+    tmp=$(mktemp -d)
+    ensure_piercing_dots || true
+    conf="$PIERCING_DOTS_DIR/dots/dwm/config.h"
+    say "Building dwm..."
+    if git clone https://git.suckless.org/dwm "$tmp/dwm" \
+        && git -C "$tmp/dwm" checkout -q "$DWM_COMMIT"; then
+        if [ -f "$conf" ]; then
+            cp "$conf" "$tmp/dwm/config.h"
+        else
+            warn "No config.h in piercing-dots; building dwm with its own keys."
+        fi
+        (cd "$tmp/dwm" && make && sudo make install) || warn "dwm build failed."
+    else
+        warn "Could not fetch dwm."
+    fi
+    command rm -rf "$tmp"
+}
+
 wm_dwm() {
     say "Installing DWM..."
     _wm_build_deps
     _wm_x11_stack
     _wm_suckless_deps
-    _install_or_build_suckless dwm
+    _wm_build_dwm
     _install_or_build_suckless dmenu
     _install_or_build_suckless st
     pi slstatus sxhkd picom rofi flameshot libnotify neovim || true
@@ -665,7 +693,7 @@ wm_herbstluftwm() {
     say "Installing herbstluftwm..."
     _wm_build_deps
     _wm_x11_stack
-    pi herbstluftwm sxhkd polybar picom dmenu rofi libnotify flameshot neovim xclip xdotool
+    pi herbstluftwm sxhkd polybar picom dmenu rofi libnotify flameshot neovim xclip
     _wm_audio_stack
     _wm_auth_agent
     _wm_file_manager
