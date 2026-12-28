@@ -119,7 +119,7 @@ _base_core_cli() {
     # Shared everywhere; identical names across repos
     pi trash-cli fastfetch tree zoxide bash-completion starship eza bat fzf \
        chafa w3m tmux sshpass rsync htop git make cmake wget curl \
-       zip unzip gzip tar fontconfig jq
+       zip unzip gzip tar less fontconfig jq
     # Arch dropped multitail to the AUR
     case "$DISTRO" in arch|artix) ;; *) pi multitail ;; esac
 
