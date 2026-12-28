@@ -212,6 +212,7 @@ finish_install() {
         fi
         configure_login_manager
         [ "$SPACEMOUSE" -eq 1 ] && drivers_spacemouse
+        snapshots_setup
         network_handoff
         install_summary
         say "Reboot when ready."
@@ -227,6 +228,7 @@ finish_install() {
     if ui_confirm "Install gaming stuff?"; then
         extras_gaming
     fi
+    snapshots_setup
     network_handoff
     install_summary
     if ui_confirm "Reboot now?"; then

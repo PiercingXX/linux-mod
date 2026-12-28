@@ -15,6 +15,7 @@ base_setup() {
     _base_audio
     _base_network
     _base_services
+    _base_no_sleep
     _base_fonts
     _base_theme
     _base_gnome
@@ -392,7 +393,7 @@ _base_fonts() {
     say "Installing fonts..."
     case "$DISTRO" in
         arch|artix)
-            pi ttf-firacode-nerd ttf-jetbrains-mono-nerd
+            pi ttf-firacode-nerd ttf-jetbrains-mono-nerd ttf-space-mono-nerd
             aur ttf-nerd-fonts-symbols noto-fonts-emoji-colrv1 \
                 awesome-terminal-fonts-patched ttf-ms-fonts terminus-font-ttf
             if [ "$DISTRO" = "artix" ]; then
@@ -410,7 +411,7 @@ _base_fonts() {
             fi
             ;;
         alpine)
-            pi font-fira-code-nerd font-jetbrains-mono-nerd font-awesome \
+            pi font-fira-code-nerd font-jetbrains-mono-nerd font-space-mono-nerd font-awesome \
                font-noto-emoji terminus-font font-terminus
             ;;
         fedora)
@@ -431,16 +432,89 @@ _base_fonts() {
 
 # Nerd Fonts release zips into ~/.fonts (distros without packaged ones)
 _base_nerd_fonts() {
-    if [ "$DRY_RUN" -eq 1 ]; then dry "download FiraCode, Meslo, NerdFontsSymbolsOnly nerd fonts into ~/.fonts"; return 0; fi
+    if [ "$DRY_RUN" -eq 1 ]; then dry "download FiraCode, JetBrainsMono, Meslo, SpaceMono, NerdFontsSymbolsOnly nerd fonts into ~/.fonts"; return 0; fi
     local zip url tmp
     tmp=$(mktemp -d)
-    for zip in FiraCode Meslo NerdFontsSymbolsOnly; do
+    for zip in FiraCode JetBrainsMono Meslo SpaceMono NerdFontsSymbolsOnly; do
         url="https://github.com/ryanoasis/nerd-fonts/releases/latest/download/${zip}.zip"
         wget -q "$url" -O "$tmp/${zip}.zip" \
             && unzip -o -q "$tmp/${zip}.zip" -d "$HOME/.fonts" \
             || warn "Nerd font download failed: $zip"
     done
     command rm -rf "$tmp"
+}
+
+# Full installs (workstations) may not go to sleep: not when idle, not by closing the lid,
+# not from a menu or key. AllowSuspend=no makes logind refuse every request
+# (desktops then hide the button); the lid and key settings start next boot.
+# Mini installs are left alone: GNOME suspends tablets when idle, on purpose.
+_base_no_sleep() {
+    [ "$PROFILE" = "full" ] || return 0
+    say "Turning off sleep and hibernation..."
+    local etc
+    if [ "$INIT" = "systemd" ]; then etc=/etc/systemd; else etc=/etc/elogind; fi
+    if [ "$DRY_RUN" -eq 1 ]; then
+        dry "refuse suspend/hibernate and ignore the lid ($etc/{sleep,logind}.conf.d/50-no-sleep.conf)"
+        return 0
+    fi
+    sudo mkdir -p "$etc/sleep.conf.d" "$etc/logind.conf.d"
+    sudo tee "$etc/sleep.conf.d/50-no-sleep.conf" >/dev/null <<'EOF'
+# linux-mod: this machine never goes to sleep. Delete this file to allow it.
+[Sleep]
+AllowSuspend=no
+AllowHibernation=no
+AllowHybridSleep=no
+AllowSuspendThenHibernate=no
+EOF
+    sudo tee "$etc/logind.conf.d/50-no-sleep.conf" >/dev/null <<'EOF'
+# linux-mod: this machine never goes to sleep. Delete this file to allow it.
+[Login]
+HandleLidSwitch=ignore
+HandleLidSwitchExternalPower=ignore
+HandleLidSwitchDocked=ignore
+HandleSuspendKey=ignore
+HandleHibernateKey=ignore
+IdleAction=ignore
+EOF
+}
+
+# Arch on btrfs: a snapshot before and after every pacman run (snapper +
+# snap-pac), so a bad update can be undone. Runs last: with snap-pac in place
+# every package step of the install would make its own pair.
+snapshots_setup() {
+    case "$DISTRO" in arch|artix) ;; *) return 0 ;; esac
+    [ "$(findmnt -no FSTYPE / 2>/dev/null)" = "btrfs" ] || return 0
+    say "Setting up btrfs snapshots around package updates..."
+    if [ "$DRY_RUN" -eq 1 ]; then
+        dry "install snapper + snap-pac, create the root config (keep 20), enable its cleanup timer"
+        return 0
+    fi
+    pi snapper || return 0
+
+    # snap-pac's hook stops pacman when snapper fails, so it only goes in once
+    # the root config works. --no-dbus: also fine in a chroot
+    if ! sudo snapper --no-dbus -c root get-config >/dev/null 2>&1; then
+        if [ -e /.snapshots ]; then
+            warn "/.snapshots exists without a snapper config; snapshots not set up."
+            return 0
+        fi
+        if ! sudo snapper --no-dbus -c root create-config /; then
+            warn "Could not create the snapper config; snapshots not set up."
+            return 0
+        fi
+        # Only around updates, not hourly, and not enough to fill the disk
+        sudo snapper --no-dbus -c root set-config TIMELINE_CREATE=no \
+            NUMBER_LIMIT=20 NUMBER_LIMIT_IMPORTANT=5 \
+            || warn "Could not set the snapshot limits."
+    fi
+
+    if [ "$INIT" = "systemd" ]; then
+        sudo systemctl enable --now snapper-cleanup.timer \
+            || warn "Could not enable snapper-cleanup.timer; old snapshots will pile up."
+    else
+        warn "No snapper cleanup timer on $INIT; run 'sudo snapper cleanup number' now and then."
+    fi
+    pi snap-pac || true
 }
 
 _base_theme() {

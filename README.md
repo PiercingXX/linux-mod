@@ -17,7 +17,9 @@ lib/
                               svc_enable/disable (systemd/runit/openrc/dinit)
 modules/
 ├── base.sh                   unified step-1: repos, CLI core, audio, network,
-│                             services, fonts, theme, GNOME, debloat, mini tweaks
+│                             services, fonts, theme, GNOME, debloat, mini tweaks,
+│                             sleep turned off (full only), snapshots around
+│                             updates (Arch on btrfs)
 ├── gnome-extensions.sh       pop-shell, blur-my-shell, appindicator, gsconnect,
 │                             just-perfection, workspaces, super-key
 ├── apps.sh                   unified apps: flatpak core, yazi+plugins, neovim,
