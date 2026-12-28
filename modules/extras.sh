@@ -251,8 +251,19 @@ _printers_flatpak_portal_fix() {
 # ---------------------------------------------------------------------------
 # Gaming: Steam + 32-bit runtime + Discord
 # ---------------------------------------------------------------------------
+# Windows sync primitives in the kernel (6.14+): newer Proton and Wine use them
+# by themselves once /dev/ntsync is there. Nothing loads the module otherwise.
+_gaming_ntsync() {
+    compgen -G '/lib/modules/*/kernel/drivers/misc/ntsync.ko*' >/dev/null || return 0
+    sudo mkdir -p /etc/modules-load.d
+    echo ntsync | sudo tee /etc/modules-load.d/ntsync.conf >/dev/null
+    # No modules for the running kernel after an update: it loads at the next boot
+    sudo modprobe ntsync 2>/dev/null || true
+}
+
 extras_gaming() {
     say "Installing gaming stuff..."
+    _gaming_ntsync
     case "$DISTRO" in
         arch|artix)
             pi steam vulkan-tools vulkan-icd-loader lib32-vulkan-icd-loader \

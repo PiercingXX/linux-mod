@@ -369,23 +369,63 @@ _base_services() {
         *)      pi openssh ufw ;;
     esac
     svc_enable sshd ssh
-    case "$DISTRO" in
-        fedora|suse)
-            svc_enable firewalld
-            sudo firewall-cmd --permanent --add-service=ssh 2>/dev/null || true
-            sudo firewall-cmd --reload 2>/dev/null || true
-            ;;
-        *)
-            sudo ufw allow OpenSSH 2>/dev/null || sudo ufw allow SSH 2>/dev/null || true
-            sudo ufw --force enable 2>/dev/null || true
-            svc_enable ufw || true
-            ;;
-    esac
+    _base_firewall
 
     # Void extras: dbus/elogind/polkit/cron/power
     if [ "$DISTRO" = "void" ]; then
         svc_enable dbus; svc_enable elogind; svc_enable polkitd
         svc_enable cronie; svc_enable tlp; svc_enable alsa
+    fi
+}
+
+# Firewall: nothing gets in but SSH, your tailnet and KDE Connect / GSConnect
+# (1714-1764), everything gets out. Open more with: sudo ufw allow PORT/tcp
+# Ports that Docker publishes go around it.
+_base_firewall() {
+    local ssh_ports port
+    # Whatever port sshd listens on, so nobody is locked out
+    ssh_ports=$(awk 'tolower($1) == "port" { print $2 }' \
+        /etc/ssh/sshd_config /etc/ssh/sshd_config.d/*.conf 2>/dev/null | sort -u)
+
+    case "$DISTRO" in
+        fedora|suse)
+            svc_enable firewalld
+            sudo firewall-cmd --permanent --add-service=ssh >/dev/null || warn "Firewall: couldn't allow SSH."
+            for port in $ssh_ports; do
+                sudo firewall-cmd --permanent --add-port="$port/tcp" >/dev/null || true
+            done
+            sudo firewall-cmd --permanent --add-service=kdeconnect >/dev/null 2>&1 || true
+            sudo firewall-cmd --permanent --zone=trusted --add-interface=tailscale0 >/dev/null || true
+            sudo firewall-cmd --reload >/dev/null || warn "The firewall isn't running. Check: sudo firewall-cmd --state"
+            return 0
+            ;;
+    esac
+
+    # A kernel update earlier in this install takes the running kernel's modules
+    # away, and ufw can't start without them: write the rules, start at boot.
+    # ENABLED=no meanwhile, or ufw tries to change a firewall that isn't up.
+    local at_boot=0
+    if [ ! -e "/lib/modules/$(uname -r)/modules.dep" ] && ! svc_running ufw; then
+        at_boot=1
+        sudo sed -i 's/^ENABLED=.*/ENABLED=no/' /etc/ufw/ufw.conf
+    fi
+    for port in ${ssh_ports:-22}; do
+        if ! sudo ufw allow "$port/tcp" >/dev/null; then
+            warn "Firewall left off: couldn't allow SSH through it."
+            return 0
+        fi
+    done
+    sudo ufw allow in on tailscale0 >/dev/null || true
+    sudo ufw allow 1714:1764/tcp >/dev/null || true
+    sudo ufw allow 1714:1764/udp >/dev/null || true
+    if [ "$at_boot" -eq 1 ]; then
+        sudo sed -i 's/^ENABLED=.*/ENABLED=yes/' /etc/ufw/ufw.conf
+        svc_enable --boot ufw || warn "The firewall won't start at boot: couldn't enable ufw."
+        say "The firewall starts at the next boot."
+    elif sudo ufw --force enable >/dev/null; then
+        svc_enable ufw || warn "The firewall won't start at boot: couldn't enable ufw."
+    else
+        warn "The firewall didn't start. After a reboot run: sudo ufw enable"
     fi
 }
 
